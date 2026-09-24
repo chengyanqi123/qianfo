@@ -37,6 +37,11 @@ const router = createRouter({
           meta: { title: '安全签名', icon: 'EditPen' },
         },
         {
+          path: 'capacity-limits',
+          component: () => import('@/views/CapacityView.vue'),
+          meta: { title: '预约限流', icon: 'DataLine' },
+        },
+        {
           path: 'settings',
           component: () => import('@/views/SettingView.vue'),
           meta: { title: '系统设置', icon: 'Setting' },

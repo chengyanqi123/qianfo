@@ -1,6 +1,9 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import AppointmentView from '@/views/AppointmentView.vue'
 import HistoryView from '@/views/HistoryView.vue'
+import ProfileView from '@/views/ProfileView.vue'
+import SignaturesView from '@/views/SignaturesView.vue'
+import PersonsView from '@/views/PersonsView.vue'
 import * as Apis from '@/api/login'
 import { useUserStore } from '@/stores/user'
 
@@ -42,6 +45,9 @@ const router = createRouter({
     { path: '/', redirect: '/appointment' },
     { path: '/appointment', component: AppointmentView, meta: { title: '在线预约' } },
     { path: '/history', component: HistoryView, meta: { title: '预约历史' } },
+    { path: '/profile', component: ProfileView, meta: { title: '个人中心' } },
+    { path: '/profile/signatures', component: SignaturesView, meta: { title: '签名管理' } },
+    { path: '/profile/persons', component: PersonsView, meta: { title: '预约人管理' } },
   ],
 })
 

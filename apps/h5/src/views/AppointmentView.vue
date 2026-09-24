@@ -1,6 +1,6 @@
 <template>
   <div>
-    <!-- <van-nav-bar title="在线预约" /> -->
+    <van-nav-bar title="千佛云境" fixed placeholder />
 
     <van-pull-refresh v-model="refreshing" @refresh="init">
       <div class="page-container">
@@ -41,7 +41,7 @@
             ]"
             @blur="autoFill('phone')"
           >
-          <!-- <template #button>
+            <!-- <template #button>
             <van-button size="small" type="primary" plain @click="handleSendCode"> 发送验证码 </van-button>
           </template> -->
           </van-field>
@@ -69,7 +69,19 @@
 
           <!-- 同行人员 -->
           <div v-for="(person, index) in form.persons" :key="index" class="person-section">
-            <div class="person-title">{{ index === 0 ? '预约人本人' : `同行人员 ${index}` }}</div>
+            <div class="person-header">
+              <div class="person-title">{{ index === 0 ? '预约人本人' : `同行人员 ${index}` }}</div>
+              <van-button
+                v-if="index > 0"
+                size="small"
+                type="primary"
+                plain
+                native-type="button"
+                @click="openPersonPicker(index)"
+              >
+                从预约人添加
+              </van-button>
+            </div>
             <van-field
               v-model="person.name"
               :name="`person-name-${index}`"
@@ -144,19 +156,27 @@
       />
     </van-popup>
 
+    <SavedPersonPicker
+      v-model:visible="personPickerVisible"
+      :unavailable-keys="unavailablePersonKeys"
+      @select="onSavedPersonSelected"
+    />
     <SafetyNoticeDialog v-model:visible="safetyNoticeVisible" @signed="onAgreementSigned" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, shallowRef, toRaw, watch } from 'vue'
+import { computed, onActivated, ref, shallowRef, toRaw, watch } from 'vue'
 import { showSuccessToast, showFailToast, type FormInstance, type PickerOption } from 'vant'
 import { submitAppointment } from '@/api/appointment'
-import type { CreateAppointmentDto } from '@qianfo/shared'
+import type { CreateAppointmentDto, SavedPerson } from '@qianfo/shared'
 import dayjs from 'dayjs'
-import { getDefaultLimit, getReserveByDate } from '@/api/setting'
+import { getBookingRules, getDefaultLimit, getReserveByDate } from '@/api/setting'
+import { getPersons } from '@/api/profile'
 import { useAppointmentHistory } from '@/hooks/useAppointmentHistory'
 import SafetyNoticeDialog from '@/components/SafetyNoticeDialog.vue'
+import SavedPersonPicker from '@/components/profile/SavedPersonPicker.vue'
+import { personIdentity } from '@/utils/personIdentity'
 defineOptions({ name: 'AppointmentView' })
 
 const formRef = ref<FormInstance>()
@@ -167,11 +187,13 @@ const refreshing = ref(false)
 const submitting = ref(false)
 const agreementSigned = shallowRef(false)
 const safetyNoticeVisible = shallowRef(false)
+const personPickerVisible = shallowRef(false)
+const selectedPersonIndex = shallowRef<number | null>(null)
 //
 const { getHistory, addHistory } = useAppointmentHistory()
 //
-const dateAllowRange = [new Date(), dayjs().add(7, 'day').toDate()] // 1个月内
-const timeAllowRange = ['07:00', '18:00']
+const dateAllowRange = ref<[Date, Date]>([new Date(), dayjs().add(6, 'day').toDate()])
+const timeAllowRange = ref<[string, string]>(['07:00', '18:00'])
 const timePickerValue = ref<string[]>(['07', '00'])
 const defaultForm: CreateAppointmentDto = {
   date: '',
@@ -184,6 +206,9 @@ const defaultForm: CreateAppointmentDto = {
   remark: '',
 }
 const form = ref<CreateAppointmentDto>({ ...defaultForm, persons: [{ name: '', idCard: '' }] })
+const unavailablePersonKeys = computed(() =>
+  form.value.persons.filter((_, index) => index !== selectedPersonIndex.value).map(personIdentity),
+)
 watch(
   () => form.value.count,
   (count) => {
@@ -200,13 +225,43 @@ const daliys = ref<Awaited<ReturnType<typeof getReserveByDate>>>({})
 // 初始化
 async function init() {
   inited.value = false
+  try {
+    const rules = await getBookingRules()
+    timeAllowRange.value = [rules.startTime, rules.endTime]
+    dateAllowRange.value = [
+      new Date(),
+      dayjs()
+        .add(rules.advanceDays - 1, 'day')
+        .toDate(),
+    ]
+    if (
+      form.value.date &&
+      (form.value.date < dayjs(dateAllowRange.value[0]).format('YYYY-MM-DD') ||
+        form.value.date > dayjs(dateAllowRange.value[1]).format('YYYY-MM-DD'))
+    ) {
+      form.value.date = ''
+      form.value.time = ''
+    }
+    if (form.value.time && !isAllowedTime(form.value.time, form.value.date)) form.value.time = ''
+  } catch {
+    /* 请求拦截器统一提示。 */
+  }
+  try {
+    const person = (await getPersons()).find((item) => item.isDefault)
+    if (person && !form.value.persons[0].name) {
+      form.value.persons[0] = { name: person.name, idCard: person.idCard }
+      form.value.phone = person.phone
+    }
+  } catch {
+    /* 请求拦截器统一提示。 */
+  }
   getDefaultLimit()
     .then((data) => {
       setting.value.totalLimit = data
       // 获取预约人数的限制
       return getReserveByDate({
-        startDate: dayjs(dateAllowRange[0]).format('YYYY-MM-DD'),
-        endDate: dayjs(dateAllowRange[1]).format('YYYY-MM-DD'),
+        startDate: dayjs(dateAllowRange.value[0]).format('YYYY-MM-DD'),
+        endDate: dayjs(dateAllowRange.value[1]).format('YYYY-MM-DD'),
       })
     })
     .then((data) => {
@@ -221,13 +276,35 @@ async function init() {
       refreshing.value = false
     })
 }
-onMounted(init)
+onActivated(init)
+
+function minutes(value: string) {
+  const [hour, minute] = value.split(':').map(Number)
+  return hour * 60 + minute
+}
+
+function isAllowedTime(value: string, date: string) {
+  const selected = minutes(value)
+  if (selected < minutes(timeAllowRange.value[0]) || selected > minutes(timeAllowRange.value[1])) return false
+  if (date === dayjs().format('YYYY-MM-DD')) {
+    return selected > dayjs().hour() * 60 + dayjs().minute() + 15
+  }
+  return true
+}
+
+function availableSlots(date: string) {
+  const slots: string[] = []
+  for (let minute = 0; minute < 1440; minute += 30) {
+    const value = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
+    if (isAllowedTime(value, date)) slots.push(value)
+  }
+  return slots
+}
 
 // 日期选择
 function onCalendarConfirm(value: Date) {
   const selectDate = dayjs(value).format('YYYY-MM-DD')
   const today = dayjs().format('YYYY-MM-DD')
-  const isToday = selectDate === today
   // 如果选择日期在今天之前
   if (dayjs(selectDate).isBefore(today)) {
     showFailToast({
@@ -238,76 +315,26 @@ function onCalendarConfirm(value: Date) {
     })
     return
   }
-  // 如果选择的日期是今日
-  if (isToday) {
-    const timestamp = dayjs().valueOf(),
-      maxTimeStamp = dayjs(dateAllowRange[1]).valueOf(),
-      minTimeStamp = dayjs(dateAllowRange[0]).subtract(1, 'day').valueOf()
-    const isNotRange = timestamp < minTimeStamp || timestamp > maxTimeStamp
-    // 当前不在营业时间段内
-    if (isNotRange) {
-      showFailToast({
-        type: 'fail',
-        mask: true,
-        message: `抱歉，今日已过营业时间！`,
-        duration: 2400,
-      })
-      return
-    }
-    // 如果先选择了时间，且选择的时间是半小时之内的
-    // 只能预约半小时后的时间
-    if (form.value.time) {
-      const [h, m] = form.value.time.split(':').map(Number)
-      const selectedMinutes = h * 60 + m
-      const nowMinutes = dayjs().hour() * 60 + dayjs().minute()
-      if (selectedMinutes <= nowMinutes + 15) {
-        showFailToast({
-          type: 'fail',
-          mask: true,
-          message: '抱歉，请提前15分钟预约！',
-          duration: 2400,
-        })
-        return
-      }
-    }
+  if (availableSlots(selectDate).length === 0) {
+    showFailToast('该日期没有可预约的时间')
+    return
   }
+  if (form.value.time && !isAllowedTime(form.value.time, selectDate)) form.value.time = ''
   form.value.date = selectDate
   showDatePicker.value = false
 }
 function formatter(day: any) {
   const date = dayjs(day.date)
   const dateString = date.format('YYYY-MM-DD')
-  // 没有预约信息
-  const daily = daliys.value[dateString]
-  if (!daily) {
-    return day
-  }
-
-  // 转换各种时间
-  const nowString = dayjs().format('YYYY-MM-DD')
-  const timestamp = date.valueOf(),
-    maxTimeStamp = dayjs(dateAllowRange[1]).valueOf(),
-    minTimeStamp = dayjs(dateAllowRange[0]).subtract(1, 'day').valueOf()
-  const isNotRange = timestamp < minTimeStamp || timestamp > maxTimeStamp
-
-  if (dateString === nowString) {
-    day.text = '今天'
-    const [sh, sm] = timeAllowRange[0].split(':').map(Number)
-    const [eh, em] = timeAllowRange[1].split(':').map(Number)
-    // 如果当前时间已经超过营业结束时间，则今天不可预约
-    const [h, m] = [dayjs().hour(), dayjs().minute()]
-    if (h > eh || h < sh || (h === eh && m > em) || (h === sh && m < sm)) {
-      day.type = 'disabled'
-      day.bottomInfo = '已歇业'
-      return day
-    }
-  }
-
-  // 禁用不在范围内的日期
-  if (isNotRange) {
+  if (dateString === dayjs().format('YYYY-MM-DD')) day.text = '今天'
+  if (availableSlots(dateString).length === 0) {
     day.type = 'disabled'
+    day.bottomInfo = '不可预约'
     return day
   }
+
+  const daily = daliys.value[dateString]
+  if (!daily) return day
 
   // 不限额
   const { limit, confirmed, remaining } = daily
@@ -330,24 +357,43 @@ function formatter(day: any) {
 
 // 时间选择
 function onTimeConfirm({ selectedValues }: { selectedValues: string[] }) {
-  form.value.time = selectedValues.slice(0, 2).join(':')
+  const value = selectedValues.slice(0, 2).join(':')
+  if (!isAllowedTime(value, form.value.date || dayjs().format('YYYY-MM-DD'))) {
+    showFailToast('请选择可预约时间')
+    return
+  }
+  form.value.time = value
   showTimePicker.value = false
 }
 function timeFilter(type: string, options: PickerOption[]) {
+  const slots = availableSlots(form.value.date || dayjs().format('YYYY-MM-DD'))
   if (type === 'hour') {
-    const hourAllowRange = timeAllowRange.map((t) => Number(t.split(':')[0]))
-    const isToday = form.value.date === dayjs().format('YYYY-MM-DD')
-    const minTime = isToday ? Math.max(dayjs().hour() + 1, hourAllowRange[0]) : hourAllowRange[0]
-    const maxTime = hourAllowRange[1]
-    return options.filter((o) => Number(o.value) >= minTime && Number(o.value) <= maxTime)
+    return options.filter((o) => slots.some((slot) => slot.startsWith(`${o.value}:`)))
   }
   if (type === 'minute') {
-    return options.filter((o) => o.value === '00' || o.value === '30')
+    return options.filter((o) => slots.includes(`${timePickerValue.value[0]}:${o.value}`))
   }
   return options
 }
 
 // 自动填充
+function openPersonPicker(index: number) {
+  selectedPersonIndex.value = index
+  personPickerVisible.value = true
+}
+
+function onSavedPersonSelected(person: SavedPerson) {
+  const index = selectedPersonIndex.value
+  if (index === null || !form.value.persons[index]) return
+  if (unavailablePersonKeys.value.includes(personIdentity(person))) {
+    showFailToast('该预约人已添加')
+    return
+  }
+  form.value.persons[index] = { name: person.name, idCard: person.idCard }
+  if (index === 0) form.value.phone = person.phone
+  selectedPersonIndex.value = null
+}
+
 function autoFill(field: 'name' | 'phone') {
   if (field === 'name') {
     if (form.value.phone) return
@@ -365,11 +411,21 @@ function autoFill(field: 'name' | 'phone') {
 
 // 提交和重置
 async function onSubmit() {
+  const identities = form.value.persons.map(personIdentity)
+  if (new Set(identities).size !== identities.length) {
+    showFailToast('预约人员不能重复')
+    return
+  }
+
   if (!agreementSigned.value) {
     showFailToast('请先阅读协议并完成签字')
     return
   }
 
+  if (!isAllowedTime(form.value.time, form.value.date)) {
+    showFailToast('预约时间已不可用，请重新选择')
+    return
+  }
   submitting.value = true
   try {
     await submitAppointment(toRaw(form.value))
@@ -417,11 +473,17 @@ function onAgreementSigned() {
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
 }
 
+.person-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px 8px;
+}
+
 .person-title {
-  padding: 14px 16px 8px;
   color: #323233;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: bold;
 }
 
 .submit-btn {

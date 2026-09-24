@@ -82,7 +82,39 @@ export interface SafetyNotice {
 
 export interface SafetyNoticeDTO {
   content: string
+  signature?: string
+  signatureId?: number
+}
+
+export interface SignatureTemplate {
+  content: string
+  startTime?: string
+  endTime?: string
+  advanceDays?: number
+  updatedAt?: string
+}
+
+export interface SignatureTemplateUpdateDTO extends BookingRules {
+  content: string
+}
+
+export interface SavedSignature {
+  id: number
+  name: string
   signature: string
+  isDefault: boolean
+}
+
+export interface SavedPerson extends AppointmentPerson {
+  id: number
+  phone: string
+  isDefault: boolean
+}
+
+export interface BookingRules {
+  startTime: string // HH:mm
+  endTime: string // HH:mm
+  advanceDays: number // 包含今天
 }
 
 // ========== 通用分页 ==========

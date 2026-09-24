@@ -55,8 +55,9 @@ export default defineConfig({
     port: 5174,
     proxy: {
       '/api': {
-        // target: 'http://192.168.5.102:9000',
-        target: 'https://api.chengyanqi.com/qianfo',
+        // target: 'http://192.168.5.203:10011',
+        target: 'http://47.109.80.186:10011',
+        // target: 'https://api.chengyanqi.com/qianfo',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },

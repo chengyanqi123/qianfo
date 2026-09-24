@@ -1,4 +1,10 @@
 import { AxiosRequestConfig } from 'axios';
+import type { BookingRules, SignatureTemplate, SignatureTemplateUpdateDTO } from '@qianfo/shared';
+import { SETTING_BOOKING_RULES, SETTING_SIGNATURE_TEMPLATE } from '@qianfo/shared';
+
+export const getBookingRules = (): Promise<BookingRules> => request.get(SETTING_BOOKING_RULES);
+export const getSignatureTemplate = (): Promise<SignatureTemplate> => request.get(SETTING_SIGNATURE_TEMPLATE);
+export const setSignatureTemplate = (data: SignatureTemplateUpdateDTO): Promise<SignatureTemplate> => request.put(SETTING_SIGNATURE_TEMPLATE, data);
 import { request } from './request';
 import type {
   LimitResult,

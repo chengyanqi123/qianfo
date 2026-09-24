@@ -1,6 +1,6 @@
 <template>
   <div>
-    <!-- <van-nav-bar title="预约历史" /> -->
+    <van-nav-bar title="预约记录" left-arrow fixed placeholder @click-left="$router.back()" />
 
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
       <div class="page-container">

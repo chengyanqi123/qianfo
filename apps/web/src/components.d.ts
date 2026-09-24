@@ -43,13 +43,16 @@ declare module 'vue' {
     ElTable: typeof import('element-plus/es')['ElTable']
     ElTableColumn: typeof import('element-plus/es')['ElTableColumn']
     ElTag: typeof import('element-plus/es')['ElTag']
+    ElTimePicker: typeof import('element-plus/es')['ElTimePicker']
     ElWatermark: typeof import('element-plus/es')['ElWatermark']
     'ISi:moonLine': typeof import('~icons/si/moon-line')['default']
     'ISi:sunLine': typeof import('~icons/si/sun-line')['default']
     'IStreamline:scanner': typeof import('~icons/streamline/scanner')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    SafetyNoticeEditor: typeof import('./components/SafetyNoticeEditor.vue')['default']
     ScanDialog: typeof import('./components/ScanDialog.vue')['default']
+    SystemSettingsForm: typeof import('./components/SystemSettingsForm.vue')['default']
     TitleWarp: typeof import('./components/TitleWarp.vue')['default']
   }
   export interface ComponentCustomProperties {

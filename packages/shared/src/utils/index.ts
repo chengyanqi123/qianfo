@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 
 export { createRequest } from './request';
+export { NOTICE_ALLOWED_TAGS, NOTICE_ALLOWED_ATTR, isAllowedNoticeHref, cleanNoticeStyle } from './noticeHtml';
 
 /**
  * 获取最近 n 天的日期列表（YYYY-MM-DD）

@@ -58,7 +58,8 @@
         }"
       >
         <h3 class="signature-title">安全承诺及告知书</h3>
-        <div class="content-preview">{{ detail.content }}</div>
+        <div v-if="detailIsHtml" class="content-preview notice-html" v-html="detailSafeHtml" />
+        <div v-else class="content-preview is-plain">{{ detail.content }}</div>
         <div class="signature-footer">
           <div class="signature">
             <img :src="signatureSrc(detail.signature)" alt="游客手写签名" class="signature-img" />
@@ -81,12 +82,13 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import type { SafetyNotice } from '@qianfo/shared'
 import { getSafetyNotices } from '@/api/safetyNotice'
 import dayjs from 'dayjs'
 import { Download, Printer } from '@element-plus/icons-vue'
 import html2canvas from 'html2canvas'
+import { sanitizeNoticeHtml } from '@/utils/sanitizeNoticeHtml'
 
 const loading = ref(false)
 const tableData = ref<SafetyNotice[]>([])
@@ -106,6 +108,8 @@ const detail = ref<SafetyNotice>({
   username: '',
   nickName: '',
 })
+const detailIsHtml = computed(() => /<\/?(?:p|br|div|span|strong|b|em|i|u|s|del|h[1-6]|ul|ol|li|blockquote|pre|code|hr|a|table|thead|tbody|tfoot|tr|th|td)\b/i.test(detail.value.content))
+const detailSafeHtml = computed(() => sanitizeNoticeHtml(detail.value.content))
 
 function signatureSrc(value: string) {
   const signature = value.trim()
@@ -151,7 +155,11 @@ async function printSignature() {
     .watermark span { align-self: center; color: rgba(0, 0, 0, .12); font-size: 14px; text-align: center; transform: rotate(-22deg); }
     .print-content { position: relative; z-index: 1; }
     .signature-title { margin: 0; padding-top: 24px; text-align: center; }
-    .content-preview { padding: 24px; white-space: pre-wrap; line-height: 1.8; }
+    .content-preview { padding: 24px; line-height: 1.8; overflow-wrap: anywhere; }
+    .content-preview.is-plain { white-space: pre-wrap; }
+    .content-preview table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .content-preview th, .content-preview td { border: 1px solid #dcdfe6; padding: 6px; overflow-wrap: anywhere; }
+    .content-preview blockquote { margin: 12px 0; padding-left: 12px; border-left: 3px solid #dcdfe6; }
     .signature-footer { display: flex; justify-content: flex-end; padding: 0 24px; }
     .signature { width: 200px; padding: 48px 0; break-inside: avoid; }
     .signature-img { display: block; width: 100%; height: auto; }
@@ -160,11 +168,16 @@ async function printSignature() {
 
   const title = printDocument.createElement('h1')
   title.className = 'signature-title'
-  title.textContent = '森林防火安全须知及承诺书'
+  title.textContent = '安全承诺及告知书'
 
   const content = printDocument.createElement('div')
   content.className = 'content-preview'
-  content.textContent = detail.value.content
+  if (detailIsHtml.value) {
+    content.innerHTML = detailSafeHtml.value
+  } else {
+    content.classList.add('is-plain')
+    content.textContent = detail.value.content
+  }
 
   const signature = printDocument.createElement('img')
   signature.className = 'signature-img'
@@ -293,11 +306,43 @@ onMounted(fetchData)
 }
 
 .content-preview {
-  white-space: pre-wrap;
   padding: 24px;
   box-sizing: border-box;
   /* color: var(--el-text-color-primary); */
   line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.content-preview.is-plain {
+  white-space: pre-wrap;
+}
+
+.notice-html :deep(p:first-child) {
+  margin-top: 0;
+}
+
+.notice-html :deep(a) {
+  color: var(--el-color-primary);
+  overflow-wrap: anywhere;
+}
+
+.notice-html :deep(table) {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.notice-html :deep(th),
+.notice-html :deep(td) {
+  border: 1px solid var(--el-border-color);
+  padding: 6px;
+  overflow-wrap: anywhere;
+}
+
+.notice-html :deep(blockquote) {
+  margin: 12px 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--el-border-color);
 }
 
 .signature-thumb {

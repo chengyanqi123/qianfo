@@ -7,6 +7,11 @@ import type {
 import { SETTING_CAPACITY_CONFIG, SETTING_CAPACITY_DEFAULT, SETTING_CAPACITY_APPOINTMENT } from '@qianfo/shared';
 import { request } from './request';
 import { AxiosRequestConfig } from 'axios';
+import type { BookingRules, SignatureTemplate } from '@qianfo/shared';
+import { SETTING_BOOKING_RULES, SETTING_SIGNATURE_TEMPLATE } from '@qianfo/shared';
+
+export const getBookingRules = (): Promise<BookingRules> => request.get(SETTING_BOOKING_RULES);
+export const getSignatureTemplate = (): Promise<SignatureTemplate> => request.get(SETTING_SIGNATURE_TEMPLATE);
 
 // 获取指定时间段的默认限制
 export function getLimitByDate(params: GetLimitByDateParams, options?: AxiosRequestConfig): Promise<LimitResult> {

@@ -25,6 +25,11 @@
       <template #title>安全签名</template>
     </el-menu-item>
 
+    <el-menu-item index="/capacity-limits">
+      <el-icon><DataLine /></el-icon>
+      <template #title>预约限流</template>
+    </el-menu-item>
+
     <el-menu-item index="/settings">
       <el-icon><Setting /></el-icon>
       <template #title>系统设置</template>

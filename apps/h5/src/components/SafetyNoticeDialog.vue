@@ -1,18 +1,31 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { showFailToast } from 'vant'
 import { submitSafetyNotice } from '@/api/safetyNotice'
-import { SAFETY_NOTICE_CONTENT } from '@/constants/safetyNotice'
+import { getSignatureTemplate } from '@/api/setting'
 import SignaturePad from '@/components/SignaturePad.vue'
 import type { SignatureResult } from '@/types/signature'
+import { getSignatures } from '@/api/profile'
+import type { SavedSignature } from '@qianfo/shared'
+import { sanitizeNoticeHtml } from '@/utils/sanitizeNoticeHtml'
 
 const visible = defineModel<boolean>('visible', { required: true })
 const signatureDialogVisible = shallowRef(false)
 const signatureResult = shallowRef<SignatureResult | null>(null)
 const submitting = shallowRef(false)
-const canSubmit = computed(() => Boolean(signatureResult.value?.svg) && !submitting.value)
-const noticeLines = SAFETY_NOTICE_CONTENT.split('\n')
-const noticeTitle = noticeLines[0]
+const defaultSignature = shallowRef<SavedSignature | null>(null)
+const noticeContent = shallowRef('')
+const noticeLoading = shallowRef(false)
+const noticeError = shallowRef(false)
+const safeNoticeHtml = computed(() => sanitizeNoticeHtml(noticeContent.value))
+const hasNotice = computed(() => {
+  const preview = document.createElement('div')
+  preview.innerHTML = safeNoticeHtml.value
+  return Boolean(preview.textContent?.trim())
+})
+const canSubmit = computed(
+  () => Boolean(signatureResult.value?.svg) && hasNotice.value && !noticeLoading.value && !submitting.value,
+)
 const emit = defineEmits<{
   signed: []
 }>()
@@ -25,20 +38,61 @@ function onSignatureConfirmed(result: SignatureResult) {
   signatureResult.value = result
 }
 
+async function loadNotice() {
+  noticeLoading.value = true
+  noticeError.value = false
+  noticeContent.value = ''
+  try {
+    noticeContent.value = (await getSignatureTemplate()).content || ''
+  } catch {
+    noticeError.value = true
+  } finally {
+    noticeLoading.value = false
+  }
+}
+
+watch(
+  visible,
+  async (shown) => {
+    if (!shown) return
+    loadNotice()
+    try {
+      defaultSignature.value = (await getSignatures()).find((item) => item.isDefault) || null
+    } catch {
+      defaultSignature.value = null
+    }
+  },
+  { immediate: true },
+)
+
+async function submitSignature(data: { signature?: string; signatureId?: number }) {
+  if (!hasNotice.value || noticeLoading.value) {
+    showFailToast('公告正文尚未加载，请重试')
+    return
+  }
+  submitting.value = true
+  try {
+    await submitSafetyNotice({ content: safeNoticeHtml.value, ...data })
+    emit('signed')
+    visible.value = false
+    signatureResult.value = null
+  } finally {
+    submitting.value = false
+  }
+}
+
 async function onSubmit() {
   if (!signatureResult.value?.svg) {
     showFailToast('请完成手写签字')
     return
   }
 
-  submitting.value = true
-  try {
-    await submitSafetyNotice({ content: SAFETY_NOTICE_CONTENT, signature: signatureResult.value.svg })
-    emit('signed')
-    visible.value = false
-  } finally {
-    submitting.value = false
-  }
+  await submitSignature({ signature: signatureResult.value.svg })
+}
+
+async function quickSubmit() {
+  if (!defaultSignature.value || !hasNotice.value || noticeLoading.value) return
+  await submitSignature({ signatureId: defaultSignature.value.id })
 }
 
 function resetSignature() {
@@ -63,10 +117,12 @@ function resetSignature() {
         <p>请认真阅读并完成签字后继续使用预约服务</p>
       </div>
       <div class="safety-content">
-        <!-- <h3>{{ noticeTitle }}</h3> -->
-        <p v-for="(paragraph, index) in noticeLines" :key="index" class="notice-line">
-          {{ paragraph || ' ' }}
-        </p>
+        <van-loading v-if="noticeLoading" class="notice-status" />
+        <div v-else-if="noticeError || !hasNotice" class="notice-status">
+          {{ noticeError ? '公告正文加载失败' : '公告正文暂未配置' }}
+          <van-button size="small" type="primary" plain @click="loadNotice">重试</van-button>
+        </div>
+        <div v-else class="notice-html" v-html="safeNoticeHtml" />
       </div>
       <div class="safety-footer">
         <div class="signature-section">
@@ -83,6 +139,19 @@ function resetSignature() {
         </div>
         <van-button block round type="primary" :loading="submitting" :disabled="!canSubmit" @click="onSubmit">
           同意并提交签字
+        </van-button>
+        <van-button
+          v-if="defaultSignature"
+          block
+          round
+          plain
+          type="primary"
+          class="quick-button"
+          :loading="submitting"
+          :disabled="!hasNotice || noticeLoading || submitting"
+          @click="quickSubmit"
+        >
+          使用默认签名快捷签字
         </van-button>
       </div>
     </div>
@@ -127,18 +196,44 @@ function resetSignature() {
   color: #323233;
   font-size: 14px;
   line-height: 1.75;
+}
+
+.notice-status {
+  text-align: center;
+  color: #969799;
+}
+
+.notice-html {
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
-.safety-content h3 {
-  margin: 0 0 8px;
-  font-size: 16px;
-  text-align: center;
+.notice-html :deep(p:first-child) {
+  margin-top: 0;
 }
 
-.notice-line {
-  margin: 0;
-  min-height: 1.75em;
+.notice-html :deep(a) {
+  color: var(--van-primary-color);
+  overflow-wrap: anywhere;
+}
+
+.notice-html :deep(table) {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.notice-html :deep(th),
+.notice-html :deep(td) {
+  border: 1px solid #dcdee0;
+  padding: 6px;
+  overflow-wrap: anywhere;
+}
+
+.notice-html :deep(blockquote) {
+  margin: 12px 0;
+  padding-left: 12px;
+  border-left: 3px solid #dcdee0;
 }
 
 .safety-footer {
@@ -149,6 +244,9 @@ function resetSignature() {
 
 .signature-section {
   padding: 8px 0 14px;
+}
+.quick-button {
+  margin-top: 10px;
 }
 
 .signature-label {

@@ -12,6 +12,7 @@
     "@qianfo/shared": "workspace:*",
     "@vant/use": "^1.0.2",
     "axios": "^1.7.0",
+    "dompurify": "^3.4.15",
     "perfect-freehand": "^1.2.3",
     "pinia": "^2.2.0",
     "pinia-plugin-persistedstate": "^3.2.3",
