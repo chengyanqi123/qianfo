@@ -1,8 +1,13 @@
 import { AxiosRequestConfig } from 'axios';
-import type { BookingRules, SignatureTemplate, SignatureTemplateUpdateDTO } from '@qianfo/shared';
+import type { BookingRules, HiddenBookingRules, SignatureTemplate, SignatureTemplateUpdateDTO } from '@qianfo/shared';
 import { SETTING_BOOKING_RULES, SETTING_SIGNATURE_TEMPLATE } from '@qianfo/shared';
 
-export const getBookingRules = (): Promise<BookingRules> => request.get(SETTING_BOOKING_RULES);
+type BookingRulesUpdate = Partial<BookingRules & HiddenBookingRules>;
+
+export const getBookingRules = (): Promise<BookingRules & Partial<HiddenBookingRules>> =>
+  request.get(SETTING_BOOKING_RULES);
+export const setBookingRules = (data: BookingRulesUpdate): Promise<BookingRulesUpdate> =>
+  request.put(SETTING_BOOKING_RULES, data);
 export const getSignatureTemplate = (): Promise<SignatureTemplate> => request.get(SETTING_SIGNATURE_TEMPLATE);
 export const setSignatureTemplate = (data: SignatureTemplateUpdateDTO): Promise<SignatureTemplate> => request.put(SETTING_SIGNATURE_TEMPLATE, data);
 import { request } from './request';

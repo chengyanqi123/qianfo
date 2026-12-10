@@ -55,7 +55,14 @@ function maskIdCard(value: string) {
       <van-empty v-else-if="loadFailed" description="加载失败，请重试">
         <van-button size="small" type="primary" @click="load">重新加载</van-button>
       </van-empty>
-      <van-empty v-else-if="items.length === 0" description="暂无已保存的预约人" />
+      <div v-else-if="items.length === 0">
+        <van-empty description="暂无已保存的预约人">
+          <van-button icon="plus" type="primary" size="small" to="/profile/persons" @click="visible = false">
+            添加
+          </van-button>
+        </van-empty>
+      </div>
+
       <van-cell-group v-else>
         <van-cell
           v-for="person in items"

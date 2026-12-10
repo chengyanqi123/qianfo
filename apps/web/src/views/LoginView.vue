@@ -3,7 +3,7 @@
     <div class="login-card">
       <div class="login-header">
         <el-icon class="login-logo"><Calendar /></el-icon>
-        <h1 class="login-title">千佛摆渡车—预约管理系统</h1>
+        <h1 class="login-title">千佛云境—预约管理系统</h1>
         <p class="login-subtitle">请登录您的账号</p>
       </div>
 

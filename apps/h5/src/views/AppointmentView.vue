@@ -79,7 +79,7 @@
                 native-type="button"
                 @click="openPersonPicker(index)"
               >
-                从预约人添加
+                快速添加
               </van-button>
             </div>
             <van-field
@@ -166,10 +166,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onActivated, ref, shallowRef, toRaw, watch } from 'vue'
+import { computed, onActivated, onDeactivated, ref, shallowRef, toRaw, watch } from 'vue'
 import { showSuccessToast, showFailToast, type FormInstance, type PickerOption } from 'vant'
 import { submitAppointment } from '@/api/appointment'
-import type { CreateAppointmentDto, SavedPerson } from '@qianfo/shared'
+import type { CreateAppointmentDto, HiddenBookingRules, SavedPerson } from '@qianfo/shared'
 import dayjs from 'dayjs'
 import { getBookingRules, getDefaultLimit, getReserveByDate } from '@/api/setting'
 import { getPersons } from '@/api/profile'
@@ -192,8 +192,11 @@ const selectedPersonIndex = shallowRef<number | null>(null)
 //
 const { getHistory, addHistory } = useAppointmentHistory()
 //
-const dateAllowRange = ref<[Date, Date]>([new Date(), dayjs().add(6, 'day').toDate()])
+const defaultAdvanceDays = 7
+const dateAllowRange = ref<[Date, Date]>([new Date(), dayjs().add(defaultAdvanceDays - 1, 'day').toDate()])
 const timeAllowRange = ref<[string, string]>(['07:00', '18:00'])
+const hiddenBookingRules = shallowRef<Partial<HiddenBookingRules>>({})
+const calendarTime = shallowRef(dayjs().format('HH:mm'))
 const timePickerValue = ref<string[]>(['07', '00'])
 const defaultForm: CreateAppointmentDto = {
   date: '',
@@ -222,16 +225,29 @@ const setting = ref({
 })
 const daliys = ref<Awaited<ReturnType<typeof getReserveByDate>>>({})
 
+watch(showDatePicker, (shown, _, onCleanup) => {
+  if (!shown) return
+  const updateTime = () => {
+    calendarTime.value = dayjs().format('HH:mm')
+  }
+  updateTime()
+  const timer = window.setInterval(updateTime, 1000)
+  onCleanup(() => window.clearInterval(timer))
+})
+
 // 初始化
 async function init() {
   inited.value = false
+  hiddenBookingRules.value = {}
   try {
     const rules = await getBookingRules()
-    timeAllowRange.value = [rules.startTime, rules.endTime]
+    const { startTime, endTime, advanceDays, hiddenEnabled, hiddenStartTime, hiddenEndTime } = rules
+    hiddenBookingRules.value = { hiddenEnabled, hiddenStartTime, hiddenEndTime }
+    timeAllowRange.value = [startTime ?? timeAllowRange.value[0], endTime ?? timeAllowRange.value[1]]
     dateAllowRange.value = [
       new Date(),
       dayjs()
-        .add(rules.advanceDays - 1, 'day')
+        .add((advanceDays ?? defaultAdvanceDays) - 1, 'day')
         .toDate(),
     ]
     if (
@@ -277,6 +293,9 @@ async function init() {
     })
 }
 onActivated(init)
+onDeactivated(() => {
+  showDatePicker.value = false
+})
 
 function minutes(value: string) {
   const [hour, minute] = value.split(':').map(Number)
@@ -301,6 +320,30 @@ function availableSlots(date: string) {
   return slots
 }
 
+const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+
+function isHiddenBookingActive(now: string) {
+  const { hiddenEnabled, hiddenStartTime, hiddenEndTime } = hiddenBookingRules.value
+  if (
+    hiddenEnabled !== true ||
+    !hiddenStartTime ||
+    !hiddenEndTime ||
+    !clockTime.test(hiddenStartTime) ||
+    (hiddenEndTime !== '24:00' && !clockTime.test(hiddenEndTime))
+  ) {
+    return false
+  }
+
+  if (hiddenStartTime <= hiddenEndTime) return now >= hiddenStartTime && now < hiddenEndTime
+  return now >= hiddenStartTime || now < hiddenEndTime
+}
+
+function isDateAtCapacity(date: string, now = dayjs().format('HH:mm')) {
+  const daily = daliys.value[date]
+  if (!daily || daily.remaining > 0 || (setting.value.totalLimit === -1 && daily.limit === -1)) return false
+  return daily.limit === 0 || !isHiddenBookingActive(now)
+}
+
 // 日期选择
 function onCalendarConfirm(value: Date) {
   const selectDate = dayjs(value).format('YYYY-MM-DD')
@@ -317,6 +360,10 @@ function onCalendarConfirm(value: Date) {
   }
   if (availableSlots(selectDate).length === 0) {
     showFailToast('该日期没有可预约的时间')
+    return
+  }
+  if (isDateAtCapacity(selectDate)) {
+    showFailToast('该日期已约满，请重新选择')
     return
   }
   if (form.value.time && !isAllowedTime(form.value.time, selectDate)) form.value.time = ''
@@ -337,7 +384,7 @@ function formatter(day: any) {
   if (!daily) return day
 
   // 不限额
-  const { limit, confirmed, remaining } = daily
+  const { limit, remaining } = daily
   const isNotLimit = setting.value.totalLimit === -1 && limit === -1
   if (isNotLimit) {
     day.bottomInfo = '不限'
@@ -345,10 +392,10 @@ function formatter(day: any) {
   }
 
   // 有限额
-  if (remaining <= 0) {
+  if (isDateAtCapacity(dateString, calendarTime.value)) {
     day.type = 'disabled'
     day.bottomInfo = '已约满'
-  } else {
+  } else if (remaining > 0) {
     day.bottomInfo = `余${remaining}`
   }
 
@@ -426,6 +473,10 @@ async function onSubmit() {
     showFailToast('预约时间已不可用，请重新选择')
     return
   }
+  if (isDateAtCapacity(form.value.date)) {
+    showFailToast('该日期已约满，请重新选择')
+    return
+  }
   submitting.value = true
   try {
     await submitAppointment(toRaw(form.value))
@@ -461,7 +512,7 @@ function onAgreementSigned() {
 
 <style scoped>
 .page-container {
-  min-height: 100vh;
+  /* min-height: 100vh; */
   width: 100%;
 }
 

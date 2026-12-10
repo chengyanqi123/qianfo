@@ -117,6 +117,12 @@ export interface BookingRules {
   advanceDays: number // 包含今天
 }
 
+export interface HiddenBookingRules {
+  hiddenEnabled: boolean
+  hiddenStartTime: string // HH:mm
+  hiddenEndTime: string // HH:mm，支持 24:00
+}
+
 // ========== 通用分页 ==========
 
 export interface PageQuery {
